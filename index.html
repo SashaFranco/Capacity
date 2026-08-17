@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capacity Master - Gestión de Saturación y Esfuerzo de Puestos de Trabajo</title>
+  
+  <!-- Fonts & Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
+
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- APP HEADER & NAVIGATION BAR -->
+  <header class="app-header">
+    <div class="brand-container">
+      <div class="brand-logo">
+        <i class="ri-bar-chart-grouped-line"></i>
+      </div>
+      <div class="brand-text">
+        <h1>Capacity Master</h1>
+        <p>Cuantificación de Trabajo, Esfuerzo y Saturación</p>
+      </div>
+    </div>
+
+    <!-- Month Navigation -->
+    <div class="date-selector">
+      <button onclick="App.prevMonth()" title="Mes Anterior"><i class="ri-arrow-left-s-line"></i></button>
+      <span id="current-month-label" class="current-month-display">Agosto 2026</span>
+      <button onclick="App.nextMonth()" title="Mes Siguiente"><i class="ri-arrow-right-s-line"></i></button>
+      <button onclick="App.goToToday()" title="Ir al día actual" style="width: auto; padding: 0 10px; font-size: 0.8rem;">Hoy</button>
+    </div>
+
+    <!-- Main Action Buttons -->
+    <div class="header-controls">
+      <button class="btn btn-secondary" onclick="App.openSettingsModal()" title="Panel de Configuración y ABM Completo">
+        <i class="ri-settings-4-line"></i> Configuración / ABM
+      </button>
+      <button class="btn btn-primary" onclick="App.openTaskModal()">
+        <i class="ri-add-circle-line"></i> + Cargar Tarea
+      </button>
+      <button class="btn btn-success" onclick="App.exportExcel()">
+        <i class="ri-file-excel-line"></i> Excel
+      </button>
+      <button class="btn btn-secondary" onclick="App.exportCSV()" title="Exportar CSV">
+        <i class="ri-file-text-line"></i> CSV
+      </button>
+      <button class="btn-icon" onclick="App.exportBackupJSON()" title="Guardar Copia de Seguridad JSON">
+        <i class="ri-download-cloud-2-line"></i>
+      </button>
+      <label class="btn-icon" title="Cargar Backup JSON" style="cursor: pointer;">
+        <i class="ri-upload-cloud-2-line"></i>
+        <input type="file" accept=".json" onchange="App.importBackupJSON(event)" style="display: none;">
+      </label>
+      <button class="btn-icon" onclick="App.resetToSampleData()" title="Restaurar Datos de Muestra">
+        <i class="ri-refresh-line"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- DASHBOARD METRICS SUMMARY -->
+  <section class="metrics-container">
+    <div class="metric-card">
+      <div class="metric-icon icon-purple">
+        <i class="ri-dashboard-line"></i>
+      </div>
+      <div class="metric-info">
+        <h4>Saturación Global Mes</h4>
+        <div class="value" id="stat-global-sat">0%</div>
+        <div class="subtext">Capacidad vs Carga Total</div>
+      </div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-icon icon-orange">
+        <i class="ri-error-warning-line"></i>
+      </div>
+      <div class="metric-info">
+        <h4>Puestos Sobrecargados</h4>
+        <div class="value" id="stat-overloaded-count">0</div>
+        <div class="subtext">> 100% de saturación</div>
+      </div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-icon icon-blue">
+        <i class="ri-time-line"></i>
+      </div>
+      <div class="metric-info">
+        <h4>Capacidad Neta Mes</h4>
+        <div class="value" id="stat-net-capacity-month">0 h</div>
+        <div class="subtext">Horas libres (descanso deducido)</div>
+      </div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-icon icon-green">
+        <i class="ri-task-line"></i>
+      </div>
+      <div class="metric-info">
+        <h4>Horas Asignadas</h4>
+        <div class="value" id="stat-assigned-hours-month">0 h</div>
+        <div class="subtext">Suma de tareas registradas</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FILTER & LEGEND TOOLBAR -->
+  <section class="filter-toolbar">
+    <div class="filter-group">
+      <div class="search-input-wrapper">
+        <i class="ri-search-line"></i>
+        <input type="text" id="search-query" placeholder="Buscar puesto de trabajo...">
+      </div>
+
+      <!-- Multiselect Puestos de Trabajo -->
+      <div class="multiselect-container" id="multiselect-position">
+        <button type="button" class="multiselect-trigger" onclick="App.toggleMultiSelectMenu('multiselect-position')">
+          <span id="multiselect-position-label">Todos los Puestos</span>
+          <i class="ri-arrow-down-s-line"></i>
+        </button>
+        <div class="multiselect-menu">
+          <div class="multiselect-header">
+            <label class="multiselect-item">
+              <input type="checkbox" id="chk-all-positions" onchange="App.toggleSelectAllPositions(this.checked)" checked>
+              <span><strong>Todos los Puestos</strong></span>
+            </label>
+          </div>
+          <div class="multiselect-list" id="multiselect-positions-list">
+            <!-- Dynamically populated checkboxes -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Multiselect Categorías de Tareas -->
+      <div class="multiselect-container" id="multiselect-category">
+        <button type="button" class="multiselect-trigger" onclick="App.toggleMultiSelectMenu('multiselect-category')">
+          <span id="multiselect-category-label">Todas las Categorías</span>
+          <i class="ri-arrow-down-s-line"></i>
+        </button>
+        <div class="multiselect-menu">
+          <div class="multiselect-header">
+            <label class="multiselect-item">
+              <input type="checkbox" id="chk-all-categories" onchange="App.toggleSelectAllCategories(this.checked)" checked>
+              <span><strong>Todas las Categorías</strong></span>
+            </label>
+          </div>
+          <div class="multiselect-list" id="multiselect-categories-list">
+            <!-- Dynamically populated checkboxes -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend-group">
+      <div class="legend-item"><span class="legend-dot dot-under"></span> &lt; 80% Libre</div>
+      <div class="legend-item"><span class="legend-dot dot-optimal"></span> 80-100% Óptimo</div>
+      <div class="legend-item"><span class="legend-dot dot-warning"></span> 101-120% Sobrecarga</div>
+      <div class="legend-item"><span class="legend-dot dot-critical"></span> &gt; 120% Sobresaturado</div>
+    </div>
+  </section>
+
+  <!-- MAIN GANTT PROJECT MATRIX CONTAINER -->
+  <main class="gantt-wrapper">
+    <div id="gantt-matrix-container" class="gantt-scroll-container">
+      <!-- Dynamic Table Rendered by gantt.js -->
+    </div>
+  </main>
+
+  <!-- ==========================================================================
+       MODAL DE CONFIGURACIÓN & ABM (PUESTOS, CATEGORÍAS, TAREAS)
+       ========================================================================== -->
+  <div id="settings-modal" class="modal-backdrop">
+    <div class="modal-box modal-box-large">
+      <div class="modal-header">
+        <h3><i class="ri-settings-4-line" style="color:var(--accent);"></i> Panel de Configuración y ABM</h3>
+        <button class="modal-close" onclick="App.closeSettingsModal()">&times;</button>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="nav-tabs">
+        <button class="nav-tab-item active" onclick="App.switchSettingsTab('tab-abm-positions')" id="tab-btn-positions">
+          <i class="ri-user-settings-line"></i> Puestos de Trabajo
+        </button>
+        <button class="nav-tab-item" onclick="App.switchSettingsTab('tab-abm-categories')" id="tab-btn-categories">
+          <i class="ri-price-tag-3-line"></i> Categorías de Tareas
+        </button>
+        <button class="nav-tab-item" onclick="App.switchSettingsTab('tab-abm-tasks')" id="tab-btn-tasks">
+          <i class="ri-list-check-2"></i> Registro de Tareas
+        </button>
+      </div>
+
+      <!-- TAB 1: ABM PUESTOS DE TRABAJO -->
+      <div id="tab-abm-positions" class="tab-pane active">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
+          <p style="font-size:0.85rem; color:var(--text-muted);">Administra la jornada horaria, descansos y capacidad neta de cada puesto de trabajo.</p>
+          <button class="btn btn-primary" onclick="App.openPositionModal()">
+            <i class="ri-add-line"></i> + Nuevo Puesto
+          </button>
+        </div>
+        <div class="abm-table-container">
+          <table class="abm-table">
+            <thead>
+              <tr>
+                <th>Puesto / Persona</th>
+                <th>Departamento</th>
+                <th>Horario Jornada</th>
+                <th>% Descanso</th>
+                <th>Capacidad Neta/Día</th>
+                <th style="text-align:right;">Acciones (ABM)</th>
+              </tr>
+            </thead>
+            <tbody id="abm-positions-tbody">
+              <!-- Rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 2: ABM CATEGORÍAS -->
+      <div id="tab-abm-categories" class="tab-pane">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
+          <p style="font-size:0.85rem; color:var(--text-muted);">Crea, edita o elimina las categorías utilizadas para agrupar y visualizar tareas.</p>
+          <button class="btn btn-primary" onclick="App.openCategoryModal()">
+            <i class="ri-add-line"></i> + Nueva Categoría
+          </button>
+        </div>
+        <div class="abm-table-container">
+          <table class="abm-table">
+            <thead>
+              <tr>
+                <th>Categoría</th>
+                <th>Estilo / Color Badge</th>
+                <th>Tareas Asociadas</th>
+                <th style="text-align:right;">Acciones (ABM)</th>
+              </tr>
+            </thead>
+            <tbody id="abm-categories-tbody">
+              <!-- Rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 3: ABM TAREAS REGISTRADAS -->
+      <div id="tab-abm-tasks" class="tab-pane">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
+          <input type="text" id="abm-tasks-search" class="form-control" placeholder="Buscar tarea por título o descripción..." style="max-width:320px;" oninput="App.renderTasksABMTable()">
+          <button class="btn btn-primary" onclick="App.openTaskModal()">
+            <i class="ri-add-line"></i> + Nueva Tareas
+          </button>
+        </div>
+        <div class="abm-table-container">
+          <table class="abm-table">
+            <thead>
+              <tr>
+                <th>Tarea</th>
+                <th>Puesto Asignado</th>
+                <th>Categoría</th>
+                <th>Rango Fechas</th>
+                <th>Horas/Día</th>
+                <th>Estado</th>
+                <th style="text-align:right;">Acciones (ABM)</th>
+              </tr>
+            </thead>
+            <tbody id="abm-tasks-tbody">
+              <!-- Rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="App.closeSettingsModal()">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       MODAL: CONFIGURAR PUESTO DE TRABAJO
+       ========================================================================== -->
+  <div id="position-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-pos-title">Configuración de Puesto de Trabajo</h3>
+        <button class="modal-close" onclick="App.closePositionModal()">&times;</button>
+      </div>
+
+      <form id="position-form">
+        <div class="form-group">
+          <label>Nombre del Puesto / Persona *</label>
+          <input type="text" id="pos-title" class="form-control" placeholder="Ej: Analista Senior de Operaciones" required>
+        </div>
+
+        <div class="form-group">
+          <label>Área / Departamento</label>
+          <input type="text" id="pos-department" class="form-control" placeholder="Ej: Operaciones, Tecnología, PMO">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Hora Inicio Jornada</label>
+            <input type="time" id="pos-start-time" class="form-control" value="08:00">
+          </div>
+          <div class="form-group">
+            <label>Hora Fin Jornada</label>
+            <input type="time" id="pos-end-time" class="form-control" value="17:00">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Horas Diarias Totales (Brutas)</label>
+            <input type="number" step="0.5" id="pos-daily-hours" class="form-control" value="8.0" required>
+          </div>
+          <div class="form-group">
+            <label>% Descanso / Inactividad Permitido</label>
+            <input type="number" step="1" min="0" max="90" id="pos-rest-pct" class="form-control" value="15" required>
+          </div>
+        </div>
+
+        <div style="font-size:0.75rem; color:var(--text-dim); margin-top:0.25rem;">
+          <i class="ri-information-line"></i> La capacidad efectiva diaria será calculada restando el % de descanso a las horas brutas.
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="App.closePositionModal()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Puesto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       MODAL: CONFIGURAR CATEGORÍA
+       ========================================================================== -->
+  <div id="category-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-cat-title">Categoría de Tareas</h3>
+        <button class="modal-close" onclick="App.closeCategoryModal()">&times;</button>
+      </div>
+
+      <form id="category-form" onsubmit="event.preventDefault(); App.saveCategoryFromForm();">
+        <div class="form-group">
+          <label>Nombre de la Categoría *</label>
+          <input type="text" id="cat-name-input" class="form-control" placeholder="Ej: Corporación América, Auditoría, Soporte" required>
+        </div>
+
+        <div class="form-group">
+          <label>Color / Distintivo *</label>
+          <div class="color-select-wrapper">
+            <div id="cat-color-preview-dot" class="color-indicator-circle cat-bg-purpura" title="Vista previa del color"></div>
+            <select id="cat-color-input" class="form-control" onchange="App.onCategoryColorSelectChange()" required>
+              <option value="purpura">🟣 Púrpura</option>
+              <option value="indigo">🔵 Índigo / Violeta</option>
+              <option value="cyan">🩵 Cyan</option>
+              <option value="azul">🔹 Azul Real</option>
+              <option value="verde-esmeralda">❇️ Verde Esmeralda</option>
+              <option value="verde">🟢 Verde Menta</option>
+              <option value="naranja">🟠 Naranja</option>
+              <option value="coral">🪸 Coral</option>
+              <option value="rosa">🩷 Rosa</option>
+              <option value="rojo">🔴 Rojo</option>
+              <option value="amarillo">🟡 Amarillo</option>
+              <option value="gris">⚪ Gris Pizarra</option>
+              <option value="marron">🟤 Marrón</option>
+              <option value="fucsia">🔮 Fucsia</option>
+              <option value="teal">🌊 Teal</option>
+            </select>
+          </div>
+
+          <!-- Quick Clickable Color Swatch Circle Grid -->
+          <div class="color-swatch-grid" id="cat-color-swatch-container">
+            <div class="color-swatch-item cat-bg-purpura active" data-color="purpura" onclick="App.selectCategoryColorSwatch('purpura')" title="Púrpura"></div>
+            <div class="color-swatch-item cat-bg-indigo" data-color="indigo" onclick="App.selectCategoryColorSwatch('indigo')" title="Índigo"></div>
+            <div class="color-swatch-item cat-bg-cyan" data-color="cyan" onclick="App.selectCategoryColorSwatch('cyan')" title="Cyan"></div>
+            <div class="color-swatch-item cat-bg-azul" data-color="azul" onclick="App.selectCategoryColorSwatch('azul')" title="Azul Real"></div>
+            <div class="color-swatch-item cat-bg-verde-esmeralda" data-color="verde-esmeralda" onclick="App.selectCategoryColorSwatch('verde-esmeralda')" title="Verde Esmeralda"></div>
+            <div class="color-swatch-item cat-bg-verde" data-color="verde" onclick="App.selectCategoryColorSwatch('verde')" title="Verde Menta"></div>
+            <div class="color-swatch-item cat-bg-naranja" data-color="naranja" onclick="App.selectCategoryColorSwatch('naranja')" title="Naranja"></div>
+            <div class="color-swatch-item cat-bg-coral" data-color="coral" onclick="App.selectCategoryColorSwatch('coral')" title="Coral"></div>
+            <div class="color-swatch-item cat-bg-rosa" data-color="rosa" onclick="App.selectCategoryColorSwatch('rosa')" title="Rosa"></div>
+            <div class="color-swatch-item cat-bg-rojo" data-color="rojo" onclick="App.selectCategoryColorSwatch('rojo')" title="Rojo"></div>
+            <div class="color-swatch-item cat-bg-amarillo" data-color="amarillo" onclick="App.selectCategoryColorSwatch('amarillo')" title="Amarillo"></div>
+            <div class="color-swatch-item cat-bg-gris" data-color="gris" onclick="App.selectCategoryColorSwatch('gris')" title="Gris"></div>
+            <div class="color-swatch-item cat-bg-marron" data-color="marron" onclick="App.selectCategoryColorSwatch('marron')" title="Marrón"></div>
+            <div class="color-swatch-item cat-bg-fucsia" data-color="fucsia" onclick="App.selectCategoryColorSwatch('fucsia')" title="Fucsia"></div>
+            <div class="color-swatch-item cat-bg-teal" data-color="teal" onclick="App.selectCategoryColorSwatch('teal')" title="Teal"></div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="App.closeCategoryModal()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Categoría</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       MODAL: REGISTRAR / EDITAR TAREA & TIEMPOS
+       ========================================================================== -->
+  <div id="task-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-task-title">Asignación de Tiempo / Tarea</h3>
+        <button class="modal-close" onclick="App.closeTaskModal()">&times;</button>
+      </div>
+
+      <form id="task-form">
+        <div class="form-group">
+          <label>Nombre de la Tarea / Actividad *</label>
+          <input type="text" id="task-title-input" class="form-control" placeholder="Ej: Migración de Base de Datos" required>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Puesto Asignado *</label>
+            <select id="task-position-id" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label>Categoría *</label>
+            <select id="task-category-input" class="form-control" required></select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Fecha Inicio *</label>
+            <input type="date" id="task-start-date" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label>Fecha Fin *</label>
+            <input type="date" id="task-end-date" class="form-control" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Horas de Trabajo por Día *</label>
+            <input type="number" step="0.5" min="0.5" max="24" id="task-hours-day" class="form-control" value="4.0" required>
+          </div>
+          <div class="form-group">
+            <label>Estado de Ejecución</label>
+            <select id="task-status" class="form-control">
+              <option value="Planificado">Planificado</option>
+              <option value="En Progreso" selected>En Progreso</option>
+              <option value="Completado">Completado</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Descripción / Observaciones</label>
+          <textarea id="task-description" class="form-control" rows="3" placeholder="Detalles de la tarea o justificación del esfuerzo..."></textarea>
+        </div>
+
+        <div class="modal-footer" style="justify-content: space-between;">
+          <button type="button" id="btn-delete-task" class="btn btn-secondary" style="color:#ef4444; border-color:rgba(239,68,68,0.3);" onclick="App.deleteCurrentTask()">
+            <i class="ri-delete-bin-line"></i> Eliminar Tarea
+          </button>
+          <div style="display:flex; gap:10px;">
+            <button type="button" class="btn btn-secondary" onclick="App.closeTaskModal()">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Guardar Tarea</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATIONS CONTAINER -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- App JavaScript Modules -->
+  <script src="js/sample-data.js"></script>
+  <script src="js/saturation.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/gantt.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
